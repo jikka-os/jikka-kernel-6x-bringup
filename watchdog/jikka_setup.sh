@@ -504,6 +504,10 @@ fi
 /system/bin/setprop log.tag.drmhwc E 2>/dev/null || true
 /system/bin/setprop log.tag.sensors-hal S 2>/dev/null || true
 /system/bin/setprop log.tag.Region E 2>/dev/null || true
+# Prevent SM8150 UFS Auto-Hibern8 / clkgate / RPM wake timeouts after long s2idle
+echo 0 > /sys/devices/platform/soc/1d84000.ufshc/rpm_lvl 2>/dev/null || true
+echo 0 > /sys/devices/platform/soc/1d84000.ufshc/auto_hibern8 2>/dev/null || true
+echo 0 > /sys/devices/platform/soc/1d84000.ufshc/clkgate_enable 2>/dev/null || true
 $BB chmod 0666 /dev/media* /dev/video* /dev/v4l-subdev* 2>/dev/null || true
 $BB chmod 0666 /dev/dri/card0 /dev/dri/renderD128 /dev/fastrpc-* /dev/goodix_fp /proc/fp_id 2>/dev/null || true
 /system/bin/chcon u:object_r:gpu_device:s0 /dev/dri/renderD128 2>/dev/null || true
