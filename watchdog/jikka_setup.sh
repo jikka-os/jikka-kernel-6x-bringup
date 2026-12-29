@@ -280,10 +280,14 @@ for i in 1 2 3 4 5 6 7 8 9 10; do
 done
 
 # Start modem, adsp, slpi, and cdsp remoteprocs (spaced by 1s to avoid power rail spikes)
+# Keep modem recovery=disabled: SM8150 qcom_scm_pas_shutdown(4) hangs forever in TrustZone EL3
+# holding qcom_scm_lock, which deadlocks UFS FBE (blk_crypto_get_keyslot) and hangs the OS.
 for target in modem adsp slpi cdsp; do
   for r in /sys/class/remoteproc/remoteproc*; do
     if [ "$(cat $r/name 2>/dev/null)" = "$target" ]; then
-      echo enabled > "$r/recovery" 2>/dev/null || true
+      if [ "$target" != "modem" ]; then
+        echo enabled > "$r/recovery" 2>/dev/null || true
+      fi
       if [ "$(cat $r/state 2>/dev/null)" = "offline" ]; then
         echo start > "$r/state" || true
         $BB sleep 1
@@ -378,16 +382,16 @@ $BB sleep 1
 setprop ctl.restart vendor.qcrild || true
 $BB sleep 2
 $BB kill -9 $(pidof org.codeaurora.ims 2>/dev/null) 2>/dev/null || true
+# Re-apply UFS PM settings after Android post-boot scripts run (before switching to Enforcing)
+echo 0 > /sys/devices/platform/soc/1d84000.ufshc/rpm_lvl 2>/dev/null || true
+echo 0 > /sys/devices/platform/soc/1d84000.ufshc/auto_hibern8 2>/dev/null || true
+echo 0 > /sys/devices/platform/soc/1d84000.ufshc/clkgate_enable 2>/dev/null || true
 # Load patched SELinux policy in a single write() and switch to Enforcing
 /system/bin/chcon u:object_r:gpu_device:s0 /dev/dri/renderD128 2>/dev/null || true
 if [ -f /dev/jikka/hals/jikka_precompiled_sepolicy ]; then
   $BB dd if=/dev/jikka/hals/jikka_precompiled_sepolicy of=/sys/fs/selinux/load bs=4M 2>/dev/null && \
   echo 1 > /sys/fs/selinux/enforce 2>/dev/null || true
 fi
-# Re-apply UFS PM settings after Android post-boot scripts run
-echo 0 > /sys/devices/platform/soc/1d84000.ufshc/rpm_lvl 2>/dev/null || true
-echo 0 > /sys/devices/platform/soc/1d84000.ufshc/auto_hibern8 2>/dev/null || true
-echo 0 > /sys/devices/platform/soc/1d84000.ufshc/clkgate_enable 2>/dev/null || true
 echo "jikka-audio-init: DONE" > /dev/kmsg
 AEOF
 $BB chmod 755 /vendor/bin/hw/jikka-audio-init.sh
