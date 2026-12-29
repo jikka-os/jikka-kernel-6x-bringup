@@ -384,6 +384,10 @@ if [ -f /dev/jikka/hals/jikka_precompiled_sepolicy ]; then
   $BB dd if=/dev/jikka/hals/jikka_precompiled_sepolicy of=/sys/fs/selinux/load bs=4M 2>/dev/null && \
   echo 1 > /sys/fs/selinux/enforce 2>/dev/null || true
 fi
+# Re-apply UFS PM settings after Android post-boot scripts run
+echo 0 > /sys/devices/platform/soc/1d84000.ufshc/rpm_lvl 2>/dev/null || true
+echo 0 > /sys/devices/platform/soc/1d84000.ufshc/auto_hibern8 2>/dev/null || true
+echo 0 > /sys/devices/platform/soc/1d84000.ufshc/clkgate_enable 2>/dev/null || true
 echo "jikka-audio-init: DONE" > /dev/kmsg
 AEOF
 $BB chmod 755 /vendor/bin/hw/jikka-audio-init.sh
