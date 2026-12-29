@@ -28,3 +28,4 @@
 !tools/bt-hal/**
 tools/bt-hal/*.o
 tools/bt-hal/*.so
+tools/bt-hal/build/
