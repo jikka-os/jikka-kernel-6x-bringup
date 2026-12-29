@@ -1,0 +1,23 @@
+#version 450
+layout(local_size_x = 256) in;
+layout(std430, binding = 0) buffer Data { vec4 out_data[]; };
+layout(push_constant) uniform PC { uint iters; };
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    vec4 a = vec4(1.0001 + float(idx & 255u) * 1e-5, 1.0002, 1.0003, 1.0004);
+    vec4 b = vec4(0.9999, 0.9998, 0.9997, 0.9996);
+    vec4 c = vec4(0.0001, 0.0002, 0.0003, 0.0004);
+    vec4 d = vec4(1.0005, 1.0006, 1.0007, 1.0008);
+    for (uint i = 0u; i < iters; i++) {
+        a = fma(a, b, c);
+        d = fma(d, a, b);
+        b = fma(b, d, c);
+        c = fma(c, a, d);
+        a = fma(a, d, b);
+        d = fma(d, b, c);
+        b = fma(b, c, a);
+        c = fma(c, d, b);
+    }
+    out_data[idx] = a + b + c + d;
+}

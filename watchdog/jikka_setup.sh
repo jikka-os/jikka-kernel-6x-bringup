@@ -386,6 +386,26 @@ $BB kill -9 $(pidof org.codeaurora.ims 2>/dev/null) 2>/dev/null || true
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/rpm_lvl 2>/dev/null || true
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/auto_hibern8 2>/dev/null || true
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/clkgate_enable 2>/dev/null || true
+# JikkaOS Performance + Efficiency Tuning (safe runtime tunables — never hot-swap live UFS scheduler)
+echo 1 > /sys/devices/system/cpu/cpufreq/boost 2>/dev/null || true
+echo 2000 > /sys/devices/system/cpu/cpufreq/policy0/schedutil/rate_limit_us 2>/dev/null || true
+echo 500 > /sys/devices/system/cpu/cpufreq/policy4/schedutil/rate_limit_us 2>/dev/null || true
+echo 500 > /sys/devices/system/cpu/cpufreq/policy7/schedutil/rate_limit_us 2>/dev/null || true
+for q in /sys/block/sd*/queue; do
+  [ -d "$q" ] || continue
+  echo 128 > "$q/read_ahead_kb" 2>/dev/null || true
+  echo 0 > "$q/iostats" 2>/dev/null || true
+done
+echo 0 > /proc/sys/vm/page-cluster 2>/dev/null || true
+echo 60 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null || true
+echo 5 > /proc/sys/vm/dirty_background_ratio 2>/dev/null || true
+echo 15 > /proc/sys/vm/dirty_ratio 2>/dev/null || true
+echo bbr > /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null || true
+# Faster GPU devfreq response (10ms < 11.1ms 90Hz frame) + Energy-Aware uclamp isolation
+echo 10 > /sys/class/devfreq/2c00000.gpu/polling_interval 2>/dev/null || true
+echo 15 > /dev/cpuctl/top-app/cpu.uclamp.min 2>/dev/null || true
+echo 40 > /dev/cpuctl/background/cpu.uclamp.max 2>/dev/null || true
+echo 50 > /dev/cpuctl/system-background/cpu.uclamp.max 2>/dev/null || true
 # Load patched SELinux policy in a single write() and switch to Enforcing
 /system/bin/chcon u:object_r:gpu_device:s0 /dev/dri/renderD128 2>/dev/null || true
 if [ -f /dev/jikka/hals/jikka_precompiled_sepolicy ]; then
