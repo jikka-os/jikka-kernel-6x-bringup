@@ -513,6 +513,7 @@ fi
 /system/bin/setprop log.tag.sensors-hal S 2>/dev/null || true
 /system/bin/setprop log.tag.Region E 2>/dev/null || true
 # Prevent SM8150 UFS Auto-Hibern8 / clkgate / RPM wake timeouts after long s2idle
+$BB sed -i 's/clkgate_enable 1/clkgate_enable 0/g; s/auto_hibern8 5000/auto_hibern8 0/g' /vendor/etc/init/hw/init.qcom.rc /vendor/etc/init/hw/init.target.power.rc 2>/dev/null || true
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/rpm_lvl 2>/dev/null || true
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/auto_hibern8 2>/dev/null || true
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/clkgate_enable 2>/dev/null || true
