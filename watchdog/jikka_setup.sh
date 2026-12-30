@@ -460,6 +460,7 @@ $BB chmod 644 /vendor/etc/init/android.hardware.graphics.composer@2.4-service.rc
               /vendor/etc/init/jikka-mainline.rc
 
 # === PHASE 2: Unpack stage-22.tar, install VINTF + libion.so + /dev/qseecom BEFORE servicemanager & qseecomd start! ===
+i=0; while [ ! -f /dev/jikka_stage.tar ] && [ $i -lt 1000 ]; do $BB usleep 10000; i=$((i+1)); done
 $BB tar -xf /dev/jikka_stage.tar -C /dev/jikka/
 $BB rm -f /dev/jikka_stage.tar
 

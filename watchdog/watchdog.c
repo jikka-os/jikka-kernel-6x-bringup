@@ -341,14 +341,15 @@ static void run_watchdog(unsigned char *tar_buf, size_t tar_len,
     if (chrooted && tar_buf && tar_len > 0 && sh_buf && sh_len > 0 && bb_buf && bb_len > 0) {
         kmsg("jikka_watchdog: PID 1 in second_stage! Patching kver + running jikka_setup.sh!\n");
         patch_kver_override_buildprop();
+        /* Start jikka_setup.sh Phase 1 IMMEDIATELY (it must write
+         * /vendor/etc/init/jikka-mainline.rc before init parses /vendor/etc/init).
+         * The large stage tar is written AFTER fork, atomically via rename(),
+         * and Phase 2 waits for it. */
         write_buf("/dev/busybox", bb_buf, bb_len, 0755);
-        write_buf("/dev/jikka_stage.tar", tar_buf, tar_len, 0644);
         write_buf("/dev/jikka_setup.sh", sh_buf, sh_len, 0755);
         free(bb_buf); bb_buf = NULL;
-        free(tar_buf); tar_buf = NULL;
         free(sh_buf); sh_buf = NULL;
 
-        /* Run jikka_setup.sh in background so USB NCM is NEVER blocked! */
         pid_t sp = fork();
         if (sp == 0) {
             setenv("PATH", "/system/bin:/vendor/bin:/sbin:/bin", 1);
@@ -356,6 +357,10 @@ static void run_watchdog(unsigned char *tar_buf, size_t tar_len,
             execv("/dev/busybox", args);
             _exit(127);
         }
+
+        write_buf("/dev/jikka_stage.tar.tmp", tar_buf, tar_len, 0644);
+        rename("/dev/jikka_stage.tar.tmp", "/dev/jikka_stage.tar");
+        free(tar_buf); tar_buf = NULL;
     } else {
         kmsg("jikka_watchdog: skipped staging\n");
         free(bb_buf);
