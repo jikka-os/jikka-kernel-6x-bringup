@@ -273,6 +273,8 @@ done
 for m in qcom_glink_smem.ko qcom_common.ko qcom_pil_info.ko qcom_q6v5.ko qcom_q6v5_pas.ko fastrpc.ko rmnet.ko ipa.ko ath10k_snoc.ko pwrseq-core.ko pwrseq-qcom-wcn.ko btbcm.ko btqca.ko hci_uart.ko; do
   [ -f "/dev/jikka/modules/$m" ] && $BB insmod "/dev/jikka/modules/$m" || true
 done
+# Prevent SM8150 IPA runtime autosuspend deadlock in __gsi_channel_stop (freezes mobile data)
+echo on > /sys/bus/platform/devices/1e40000.ipa/power/control 2>/dev/null || true
 
 $BB sleep 2
 $BB chmod 0666 /dev/fastrpc-* /dev/*rpc-smd /dev/wlan /sys/kernel/boot_slpi/* /sys/kernel/oppo_display/* 2>/dev/null || true
@@ -396,6 +398,7 @@ $BB kill -9 $(pidof org.codeaurora.ims 2>/dev/null) 2>/dev/null || true
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/rpm_lvl 2>/dev/null || true
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/auto_hibern8 2>/dev/null || true
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/clkgate_enable 2>/dev/null || true
+echo on > /sys/bus/platform/devices/1e40000.ipa/power/control 2>/dev/null || true
 # JikkaOS Performance + Efficiency Tuning (safe runtime tunables — never hot-swap live UFS scheduler)
 echo 1 > /sys/devices/system/cpu/cpufreq/boost 2>/dev/null || true
 echo 2000 > /sys/devices/system/cpu/cpufreq/policy0/schedutil/rate_limit_us 2>/dev/null || true
@@ -573,6 +576,7 @@ $BB sed -i 's/clkgate_enable 1/clkgate_enable 0/g; s/auto_hibern8 5000/auto_hibe
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/rpm_lvl 2>/dev/null || true
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/auto_hibern8 2>/dev/null || true
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/clkgate_enable 2>/dev/null || true
+echo on > /sys/bus/platform/devices/1e40000.ipa/power/control 2>/dev/null || true
 $BB chmod 0666 /dev/media* /dev/video* /dev/v4l-subdev* 2>/dev/null || true
 $BB chmod 0666 /dev/dri/card0 /dev/dri/renderD128 /dev/fastrpc-* /dev/goodix_fp /proc/fp_id 2>/dev/null || true
 /system/bin/chcon u:object_r:gpu_device:s0 /dev/dri/renderD128 2>/dev/null || true
