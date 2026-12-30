@@ -422,6 +422,8 @@ $BB chown system:system /sys/class/power_supply/usb/otg_switch 2>/dev/null || tr
 $BB chmod 0666 /sys/class/power_supply/usb/otg_switch 2>/dev/null || true
 /system/bin/chcon u:object_r:sysfs_usb_supply:s0 /sys/class/power_supply/usb/otg_switch 2>/dev/null || true
 $BB chmod 0444 /sys/class/power_supply/battery/voocchg_ing 2>/dev/null || true
+$BB chown system:system /sys/class/power_supply/battery/cool_down /sys/class/power_supply/battery/mmi_charging_enable 2>/dev/null || true
+$BB chmod 0666 /sys/class/power_supply/battery/cool_down /sys/class/power_supply/battery/mmi_charging_enable 2>/dev/null || true
 # Load patched SELinux policy in a single write() and switch to Enforcing
 /system/bin/chcon u:object_r:gpu_device:s0 /dev/dri/renderD128 2>/dev/null || true
 if [ -f /dev/jikka/hals/jikka_precompiled_sepolicy ]; then
@@ -465,6 +467,7 @@ $BB cp /dev/jikka/hals/libion.so /vendor/lib64/libion.so
 $BB chmod 644 /vendor/lib64/libion.so
 $BB insmod /dev/jikka/modules/qcom_qseecom_char.ko || true
 $BB insmod /dev/jikka/modules/msm_subsys_compat.ko || true
+$BB insmod /dev/jikka/modules/oplus_supervooc.ko || true
 $BB ln -sf /dev/null /dev/subsys_modem
 $BB chmod 0666 /dev/qseecom /dev/dma_heap/system /dev/sg* 2>/dev/null || true
 
