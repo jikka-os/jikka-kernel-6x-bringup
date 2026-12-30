@@ -366,6 +366,12 @@ static void run_watchdog(unsigned char *tar_buf, size_t tar_len,
     signal(SIGCHLD, SIG_IGN);
     sleep(2);
     patch_kver_override_proparea();
+
+#ifdef JIKKA_RELEASE
+    kmsg("jikka_watchdog: release mode -> keeping native Android USB (MTP/ADB), pinning bpf\n");
+    pin_gpumem_bpf_loop();
+    _exit(0);
+#else
     sleep(3);
 
     kmsg("jikka_watchdog: 5s elapsed -> bringing up USB NCM+ACM (172.16.42.1:2323 + /dev/ttyGS0)!\n");
@@ -426,6 +432,7 @@ static void run_watchdog(unsigned char *tar_buf, size_t tar_len,
         }
         close(cli);
     }
+#endif
 }
 
 int main(int argc, char **argv) {

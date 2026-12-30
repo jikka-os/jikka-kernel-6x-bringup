@@ -141,6 +141,10 @@ if [ -f /vendor/etc/init/hw/init.qcom.rc ]; then
   $BB sed -i '/^service time_daemon /a \    disabled' /vendor/etc/init/hw/init.qcom.rc
   $BB sed -i '/^service vendor\.per_mgr /a \    disabled' /vendor/etc/init/hw/init.qcom.rc
   $BB sed -i '/^service vendor\.per_proxy /a \    disabled' /vendor/etc/init/hw/init.qcom.rc
+  $BB sed -i 's/clkgate_enable 1/clkgate_enable 0/g; s/auto_hibern8 5000/auto_hibern8 0/g' /vendor/etc/init/hw/init.qcom.rc
+fi
+if [ -f /vendor/etc/init/hw/init.target.power.rc ]; then
+  $BB sed -i 's/clkgate_enable 1/clkgate_enable 0/g; s/auto_hibern8 5000/auto_hibern8 0/g' /vendor/etc/init/hw/init.target.power.rc
 fi
 
 # Replace QTI display init .rc services with DRM-gated mainline drm_hwcomposer + minigbm_msm
