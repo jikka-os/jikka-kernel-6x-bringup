@@ -141,10 +141,10 @@ if [ -f /vendor/etc/init/hw/init.qcom.rc ]; then
   $BB sed -i '/^service time_daemon /a \    disabled' /vendor/etc/init/hw/init.qcom.rc
   $BB sed -i '/^service vendor\.per_mgr /a \    disabled' /vendor/etc/init/hw/init.qcom.rc
   $BB sed -i '/^service vendor\.per_proxy /a \    disabled' /vendor/etc/init/hw/init.qcom.rc
-  $BB sed -i 's/clkgate_enable 1/clkgate_enable 0/g; s/auto_hibern8 5000/auto_hibern8 0/g' /vendor/etc/init/hw/init.qcom.rc
+  $BB sed -i 's/clkgate_enable 1/clkgate_enable 0/g; s/clkscale_enable 1/clkscale_enable 0/g; s/auto_hibern8 5000/auto_hibern8 0/g' /vendor/etc/init/hw/init.qcom.rc
 fi
 if [ -f /vendor/etc/init/hw/init.target.power.rc ]; then
-  $BB sed -i 's/clkgate_enable 1/clkgate_enable 0/g; s/auto_hibern8 5000/auto_hibern8 0/g' /vendor/etc/init/hw/init.target.power.rc
+  $BB sed -i 's/clkgate_enable 1/clkgate_enable 0/g; s/clkscale_enable 1/clkscale_enable 0/g; s/auto_hibern8 5000/auto_hibern8 0/g' /vendor/etc/init/hw/init.target.power.rc
 fi
 if [ -f /vendor/etc/powerhint.json ]; then
   $BB sed -i 's|/sys/class/devfreq/soc:qcom,gpubw/min_freq|/dev/null|g; s|/sys/devices/platform/soc/1d84000.ufshc/clkgate_enable|/dev/null_ufs_disabled|g' /vendor/etc/powerhint.json
@@ -398,6 +398,7 @@ $BB kill -9 $(pidof org.codeaurora.ims 2>/dev/null) 2>/dev/null || true
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/rpm_lvl 2>/dev/null || true
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/auto_hibern8 2>/dev/null || true
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/clkgate_enable 2>/dev/null || true
+echo 0 > /sys/devices/platform/soc/1d84000.ufshc/clkscale_enable 2>/dev/null || true
 echo on > /sys/bus/platform/devices/1e40000.ipa/power/control 2>/dev/null || true
 # JikkaOS Performance + Efficiency Tuning (safe runtime tunables — never hot-swap live UFS scheduler)
 echo 1 > /sys/devices/system/cpu/cpufreq/boost 2>/dev/null || true
@@ -572,10 +573,11 @@ fi
 /system/bin/setprop log.tag.sensors-hal S 2>/dev/null || true
 /system/bin/setprop log.tag.Region E 2>/dev/null || true
 # Prevent SM8150 UFS Auto-Hibern8 / clkgate / RPM wake timeouts after long s2idle
-$BB sed -i 's/clkgate_enable 1/clkgate_enable 0/g; s/auto_hibern8 5000/auto_hibern8 0/g' /vendor/etc/init/hw/init.qcom.rc /vendor/etc/init/hw/init.target.power.rc 2>/dev/null || true
+$BB sed -i 's/clkgate_enable 1/clkgate_enable 0/g; s/clkscale_enable 1/clkscale_enable 0/g; s/auto_hibern8 5000/auto_hibern8 0/g' /vendor/etc/init/hw/init.qcom.rc /vendor/etc/init/hw/init.target.power.rc 2>/dev/null || true
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/rpm_lvl 2>/dev/null || true
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/auto_hibern8 2>/dev/null || true
 echo 0 > /sys/devices/platform/soc/1d84000.ufshc/clkgate_enable 2>/dev/null || true
+echo 0 > /sys/devices/platform/soc/1d84000.ufshc/clkscale_enable 2>/dev/null || true
 echo on > /sys/bus/platform/devices/1e40000.ipa/power/control 2>/dev/null || true
 $BB chmod 0666 /dev/media* /dev/video* /dev/v4l-subdev* 2>/dev/null || true
 $BB chmod 0666 /dev/dri/card0 /dev/dri/renderD128 /dev/fastrpc-* /dev/goodix_fp /proc/fp_id 2>/dev/null || true
