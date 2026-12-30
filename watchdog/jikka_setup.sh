@@ -518,6 +518,11 @@ $BB chmod 644 /vendor/lib64/android.hardware.graphics.composer3-V5-ndk.so
 
 $BB cp /dev/jikka/hals/libvulkan_freedreno.so /vendor/lib64/hw/vulkan.adreno.so
 $BB chmod 644 /vendor/lib64/hw/vulkan.adreno.so
+if [ -f /dev/jikka/hals/libvulkan_freedreno_32.so ]; then
+  $BB mkdir -p /vendor/lib/hw
+  $BB cp /dev/jikka/hals/libvulkan_freedreno_32.so /vendor/lib/hw/vulkan.adreno.so
+  $BB chmod 644 /vendor/lib/hw/vulkan.adreno.so
+fi
 chcon u:object_r:same_process_hal_file:s0 \
   /vendor/lib64/libminigbm_gralloc_msm.so \
   /vendor/lib64/libion.so \
@@ -525,7 +530,8 @@ chcon u:object_r:same_process_hal_file:s0 \
   /vendor/lib64/hw/android.hardware.graphics.mapper@4.0-impl.so \
   /vendor/lib64/hw/gralloc.qcom.so \
   /vendor/lib64/hw/gralloc.default.so \
-  /vendor/lib64/hw/vulkan.adreno.so 2>/dev/null || true
+  /vendor/lib64/hw/vulkan.adreno.so \
+  /vendor/lib/hw/vulkan.adreno.so 2>/dev/null || true
 chcon u:object_r:vendor_file:s0 /vendor/bin/hexagonrpcd /vendor/bin/hw/jikka-*.sh /vendor/bin/hw/android.hardware.bluetooth-service.default 2>/dev/null || true
 if [ -f /dev/jikka/hals/hexagonrpcd ]; then
   $BB cp /dev/jikka/hals/hexagonrpcd /vendor/bin/hexagonrpcd
