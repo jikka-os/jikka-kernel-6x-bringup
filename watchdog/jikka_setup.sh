@@ -147,7 +147,7 @@ if [ -f /vendor/etc/init/hw/init.target.power.rc ]; then
   $BB sed -i 's/clkgate_enable 1/clkgate_enable 0/g; s/auto_hibern8 5000/auto_hibern8 0/g' /vendor/etc/init/hw/init.target.power.rc
 fi
 if [ -f /vendor/etc/powerhint.json ]; then
-  $BB sed -i 's|/sys/class/devfreq/soc:qcom,gpubw/min_freq|/dev/null|g; s|/sys/devices/platform/soc/1d84000.ufshc/clkgate_enable|/dev/null|g' /vendor/etc/powerhint.json
+  $BB sed -i 's|/sys/class/devfreq/soc:qcom,gpubw/min_freq|/dev/null|g; s|/sys/devices/platform/soc/1d84000.ufshc/clkgate_enable|/dev/null_ufs_disabled|g' /vendor/etc/powerhint.json
   $BB chmod 644 /vendor/etc/powerhint.json
 fi
 
@@ -586,7 +586,7 @@ if [ -f /vendor/etc/data/netmgr_config.xml ]; then
   $BB chmod 644 /vendor/etc/data/netmgr_config.xml
 fi
 if [ -f /vendor/etc/powerhint.json ]; then
-  $BB sed -i 's|/sys/class/devfreq/soc:qcom,gpubw/min_freq|/dev/null|g; s|/sys/devices/platform/soc/1d84000.ufshc/clkgate_enable|/dev/null|g' /vendor/etc/powerhint.json
+  $BB sed -i 's|/sys/class/devfreq/soc:qcom,gpubw/min_freq|/dev/null|g; s|/sys/devices/platform/soc/1d84000.ufshc/clkgate_enable|/dev/null_ufs_disabled|g' /vendor/etc/powerhint.json
   $BB chmod 644 /vendor/etc/powerhint.json
 fi
 # Remap audio PCM IDs and MAX98927 mixer control names for mainline 6.17 sdm845/max98927
