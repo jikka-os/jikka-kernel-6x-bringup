@@ -26,6 +26,8 @@ on early-init
     setprop debug.hwui.renderer skiagl
     setprop debug.renderengine.backend skiavkthreaded
     setprop vendor.hwc.drm.device /dev/dri/card0
+    setprop vendor.camera.aux.packagelist org.codeaurora.snapcam,org.lineageos.aperture,com.android.camera,com.android.camera2
+    setprop persist.vendor.camera.expose.aux 1
 
 on init
     setprop sys.use_memfd false
@@ -406,6 +408,20 @@ echo 10 > /sys/class/devfreq/2c00000.gpu/polling_interval 2>/dev/null || true
 echo 35 > /dev/cpuctl/top-app/cpu.uclamp.min 2>/dev/null || true
 echo 25 > /dev/cpuctl/background/cpu.uclamp.max 2>/dev/null || true
 echo 35 > /dev/cpuctl/system-background/cpu.uclamp.max 2>/dev/null || true
+# Restore unlocked 675 MHz GPU max_freq after init.qcom.power.rc balanced default
+echo 675000000 > /sys/class/kgsl/kgsl-3d0/max_gpuclk 2>/dev/null || true
+# Stop legacy vppservice if started by another vendor rc
+setprop ctl.stop vendor.vppservice 2>/dev/null || true
+$BB killall -9 vppservice 2>/dev/null || true
+# RealmeParts FPS overlay, GPU clock, OTG switch, and VOOC status permissions + SELinux labels
+$BB chmod 0444 /sys/devices/platform/soc/ae00000.qcom,mdss_mdp/drm/card0/sde-crtc-0/measured_fps 2>/dev/null || true
+/system/bin/chcon u:object_r:sysfs_fps:s0 /sys/devices/platform/soc/ae00000.qcom,mdss_mdp/drm/card0/sde-crtc-0/measured_fps 2>/dev/null || true
+$BB chown system:system /sys/class/kgsl/kgsl-3d0/max_gpuclk /sys/class/kgsl/kgsl-3d0/throttling 2>/dev/null || true
+$BB chmod 0664 /sys/class/kgsl/kgsl-3d0/max_gpuclk /sys/class/kgsl/kgsl-3d0/throttling 2>/dev/null || true
+$BB chown system:system /sys/class/power_supply/usb/otg_switch 2>/dev/null || true
+$BB chmod 0666 /sys/class/power_supply/usb/otg_switch 2>/dev/null || true
+/system/bin/chcon u:object_r:sysfs_usb_supply:s0 /sys/class/power_supply/usb/otg_switch 2>/dev/null || true
+$BB chmod 0444 /sys/class/power_supply/battery/voocchg_ing 2>/dev/null || true
 # Load patched SELinux policy in a single write() and switch to Enforcing
 /system/bin/chcon u:object_r:gpu_device:s0 /dev/dri/renderD128 2>/dev/null || true
 if [ -f /dev/jikka/hals/jikka_precompiled_sepolicy ]; then
@@ -506,7 +522,7 @@ for m in drm_exec.ko gpu-sched.ko drm_gpuvm.ko drm_dp_aux_bus.ko mdt_loader.ko u
          camcc-sm8150.ko i2c-qcom-cci.ko qcom_pm8008.ko qcom-pm8008-regulator.ko \
          mc.ko videodev.ko v4l2-async.ko v4l2-fwnode.ko \
          videobuf2-common.ko videobuf2-v4l2.ko videobuf2-memops.ko videobuf2-dma-sg.ko \
-         imx319.ko jikka_cam_sensors.ko qcom-camss.ko; do
+         imx319.ko jikka_cam_sensors.ko qcom-camss.ko oplus_supervooc.ko; do
   [ -f "/dev/jikka/modules/$m" ] && $BB insmod /dev/jikka/modules/$m || true
 done
 if [ -f /dev/jikka/camera.qcom.so ]; then

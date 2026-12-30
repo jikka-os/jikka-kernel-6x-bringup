@@ -533,66 +533,100 @@ static void probe_cameras_locked() {
     }
 }
 
-// Fast 10-bit MIPI RAW10P -> RGB24 debayer + Grey-World AWB + Gamma
+// True 10-bit MIPI RAW10P -> uint16_t raw10 (0..1023) + 2x2 box-averaged RGB24 debayer + Grey-World AWB + Gamma
 static void debayer_raw10p_to_rgb(const uint8_t *raw, uint32_t raw_bpl,
                                   uint32_t w, uint32_t h, BayerOrder order,
-                                  std::vector<uint8_t> &raw8,
+                                  std::vector<uint16_t> &raw10,
                                   std::vector<uint8_t> &rgb,
                                   uint32_t &out_w, uint32_t &out_h,
                                   float &g_r, float &g_b, float &avg_luma) {
-    // For high-res 16MP (4608x3456), 2x2 subsample during debayer -> 2304x1728 RGB (4x faster!)
+    // For high-res 16MP (4608x3456), 2x2 box-averaged debayer -> 2304x1728 RGB (4x oversampled, low-noise!)
     bool half = (w >= 4000);
     out_w = half ? (w / 2) : w;
     out_h = half ? (h / 2) : h;
-    raw8.resize(w * h);
-    rgb.resize(out_w * out_h * 3);
+    raw10.resize((size_t)w * h);
+    rgb.resize((size_t)out_w * out_h * 3);
 
-    // Unpack 4 pixels from every 5 bytes (top 8 MSBs)
+    // Unpack ALL 10 bits of every 4 pixels from 5 MIPI RAW10P bytes (preserving LSBs in src[4]!)
     for (uint32_t y = 0; y < h; y++) {
-        const uint8_t *src = raw + y * raw_bpl;
-        uint8_t *dst = raw8.data() + y * w;
+        const uint8_t *src = raw + (size_t)y * raw_bpl;
+        uint16_t *dst = raw10.data() + (size_t)y * w;
         uint32_t x = 0;
         for (; x + 3 < w; x += 4) {
-            dst[x + 0] = src[0];
-            dst[x + 1] = src[1];
-            dst[x + 2] = src[2];
-            dst[x + 3] = src[3];
+            uint8_t lsb = src[4];
+            dst[x + 0] = ((uint16_t)src[0] << 2) | ((lsb >> 0) & 3);
+            dst[x + 1] = ((uint16_t)src[1] << 2) | ((lsb >> 2) & 3);
+            dst[x + 2] = ((uint16_t)src[2] << 2) | ((lsb >> 4) & 3);
+            dst[x + 3] = ((uint16_t)src[3] << 2) | ((lsb >> 6) & 3);
             src += 5;
         }
     }
 
+    auto bayer_quad = [&](const uint16_t *a, const uint16_t *b, uint32_t x, int &R, int &G, int &B) {
+        int p00 = std::max(0, (int)a[x]     - 64);
+        int p01 = std::max(0, (int)a[x + 1] - 64);
+        int p10 = std::max(0, (int)b[x]     - 64);
+        int p11 = std::max(0, (int)b[x + 1] - 64);
+        switch (order) {
+            case BAYER_RGGB: R = p00; G = (p01 + p10) >> 1; B = p11; break;
+            case BAYER_GRBG: G = (p00 + p11) >> 1; R = p01; B = p10; break;
+            case BAYER_GBRG: G = (p00 + p11) >> 1; B = p01; R = p10; break;
+            default:         B = p00; G = (p01 + p10) >> 1; R = p11; break;
+        }
+    };
+
     uint64_t sum_r = 1, sum_g = 1, sum_b = 1;
     uint32_t step = half ? 4 : 2;
-    for (uint32_t y = 0; y < h - 1; y += step) {
-        const uint8_t *r0 = raw8.data() + y * w;
-        const uint8_t *r1 = r0 + w;
+    for (uint32_t y = 0; y + (step - 1) < h; y += step) {
+        const uint16_t *r0 = raw10.data() + (size_t)y * w;
+        const uint16_t *r1 = r0 + w;
         uint32_t oy = half ? (y / 2) : y;
-        uint8_t *o0 = rgb.data() + oy * out_w * 3;
+        uint8_t *o0 = rgb.data() + (size_t)oy * out_w * 3;
         uint8_t *o1 = o0 + out_w * 3;
-        for (uint32_t x = 0; x < w - 1; x += step) {
-            int p00 = std::max(0, (int)r0[x]     - 16);
-            int p01 = std::max(0, (int)r0[x + 1] - 16);
-            int p10 = std::max(0, (int)r1[x]     - 16);
-            int p11 = std::max(0, (int)r1[x + 1] - 16);
-            int R, G, B;
-            switch (order) {
-                case BAYER_RGGB: R = p00; G = (p01 + p10) >> 1; B = p11; break;
-                case BAYER_GRBG: G = (p00 + p11) >> 1; R = p01; B = p10; break;
-                case BAYER_GBRG: G = (p00 + p11) >> 1; B = p01; R = p10; break;
-                default:         B = p00; G = (p01 + p10) >> 1; R = p11; break;
+        if (half) {
+            const uint16_t *r2 = r1 + w;
+            const uint16_t *r3 = r2 + w;
+            for (uint32_t x = 0; x + 3 < w; x += 4) {
+                int cR0, cG0, cB0, cR1, cG1, cB1, cR2, cG2, cB2, cR3, cG3, cB3;
+                bayer_quad(r0, r1, x,     cR0, cG0, cB0);
+                bayer_quad(r0, r1, x + 2, cR1, cG1, cB1);
+                bayer_quad(r2, r3, x,     cR2, cG2, cB2);
+                bayer_quad(r2, r3, x + 2, cR3, cG3, cB3);
+                // 4-quad average (2x SNR improvement, zero 4x4 aliasing!) + 10-bit -> 8-bit
+                int R = (cR0 + cR1 + cR2 + cR3) >> 4;
+                int G = (cG0 + cG1 + cG2 + cG3) >> 4;
+                int B = (cB0 + cB1 + cB2 + cB3) >> 4;
+                sum_r += R; sum_g += G; sum_b += B;
+
+                int rr = (int)(R * g_r * 1.15f); if (rr > 255) rr = 255;
+                int gg = (int)(G * 1.15f);       if (gg > 255) gg = 255;
+                int bb = (int)(B * g_b * 1.15f); if (bb > 255) bb = 255;
+                uint8_t cr = g_gamma_lut[rr], cg = g_gamma_lut[gg], cb = g_gamma_lut[bb];
+
+                o0[0] = cr; o0[1] = cg; o0[2] = cb;
+                o0[3] = cr; o0[4] = cg; o0[5] = cb;
+                o1[0] = cr; o1[1] = cg; o1[2] = cb;
+                o1[3] = cr; o1[4] = cg; o1[5] = cb;
+                o0 += 6; o1 += 6;
             }
-            sum_r += R; sum_g += G; sum_b += B;
+        } else {
+            for (uint32_t x = 0; x + 1 < w; x += 2) {
+                int R, G, B;
+                bayer_quad(r0, r1, x, R, G, B);
+                R >>= 2; G >>= 2; B >>= 2;
+                sum_r += R; sum_g += G; sum_b += B;
 
-            int rr = (int)(R * g_r * 1.15f); if (rr > 255) rr = 255;
-            int gg = (int)(G * 1.15f);       if (gg > 255) gg = 255;
-            int bb = (int)(B * g_b * 1.15f); if (bb > 255) bb = 255;
-            uint8_t cr = g_gamma_lut[rr], cg = g_gamma_lut[gg], cb = g_gamma_lut[bb];
+                int rr = (int)(R * g_r * 1.15f); if (rr > 255) rr = 255;
+                int gg = (int)(G * 1.15f);       if (gg > 255) gg = 255;
+                int bb = (int)(B * g_b * 1.15f); if (bb > 255) bb = 255;
+                uint8_t cr = g_gamma_lut[rr], cg = g_gamma_lut[gg], cb = g_gamma_lut[bb];
 
-            o0[0] = cr; o0[1] = cg; o0[2] = cb;
-            o0[3] = cr; o0[4] = cg; o0[5] = cb;
-            o1[0] = cr; o1[1] = cg; o1[2] = cb;
-            o1[3] = cr; o1[4] = cg; o1[5] = cb;
-            o0 += 6; o1 += 6;
+                o0[0] = cr; o0[1] = cg; o0[2] = cb;
+                o0[3] = cr; o0[4] = cg; o0[5] = cb;
+                o1[0] = cr; o1[1] = cg; o1[2] = cb;
+                o1[3] = cr; o1[4] = cg; o1[5] = cb;
+                o0 += 6; o1 += 6;
+            }
         }
     }
 
@@ -605,9 +639,9 @@ static void debayer_raw10p_to_rgb(const uint8_t *raw, uint32_t raw_bpl,
 }
 
 static void write_rgb_to_gralloc(const uint8_t *rgb, uint32_t sw, uint32_t sh,
-                                 const uint8_t *raw8, uint32_t raw_w, uint32_t raw_h,
+                                 const uint16_t *raw10, uint32_t raw_w, uint32_t raw_h,
                                  const camera3_stream_buffer_t &sb, int jpeg_quality,
-                                 int jpeg_orientation) {
+                                 int jpeg_orientation, const int32_t crop[4]) {
     if (!sb.buffer || !*sb.buffer) return;
     cros_gralloc_handle_t hnd = reinterpret_cast<cros_gralloc_handle_t>(*sb.buffer);
     int fd = hnd->fds[0];
@@ -639,14 +673,22 @@ static void write_rgb_to_gralloc(const uint8_t *rgb, uint32_t sw, uint32_t sh,
     uint32_t dw = sb.stream->width;
     uint32_t dh = sb.stream->height;
 
+    // Map active-array SCALER_CROP_REGION (in raw_w x raw_h coords) into rgb (sw x sh) coords
+    uint32_t cx = 0, cy = 0, cw = sw, ch = sh;
+    if (crop && crop[2] > 0 && crop[3] > 0 && raw_w > 0 && raw_h > 0) {
+        cx = (uint32_t)std::clamp<int64_t>((int64_t)crop[0] * sw / raw_w, 0, sw - 1);
+        cy = (uint32_t)std::clamp<int64_t>((int64_t)crop[1] * sh / raw_h, 0, sh - 1);
+        cw = (uint32_t)std::clamp<int64_t>((int64_t)crop[2] * sw / raw_w, 1, sw - cx);
+        ch = (uint32_t)std::clamp<int64_t>((int64_t)crop[3] * sh / raw_h, 1, sh - cy);
+    }
+
     if (sb.stream->format == HAL_PIXEL_FORMAT_RAW16) {
         uint32_t stride_px = (hnd->strides[0] ? hnd->strides[0] : dw * 2) / 2;
         uint16_t *dst16 = reinterpret_cast<uint16_t *>(base + hnd->offsets[0]);
         for (uint32_t y = 0; y < dh && y < raw_h; y++) {
-            const uint8_t *srow = raw8 + y * raw_w;
-            uint16_t *drow = dst16 + y * stride_px;
-            for (uint32_t x = 0; x < dw && x < raw_w; x++)
-                drow[x] = (uint16_t)srow[x] << 2;
+            const uint16_t *srow = raw10 + (size_t)y * raw_w;
+            uint16_t *drow = dst16 + (size_t)y * stride_px;
+            memcpy(drow, srow, std::min(dw, raw_w) * sizeof(uint16_t));
         }
     } else if (sb.stream->format == HAL_PIXEL_FORMAT_BLOB) {
         int rot_deg = ((jpeg_orientation % 360) + 360) % 360;
@@ -724,11 +766,11 @@ static void write_rgb_to_gralloc(const uint8_t *rgb, uint32_t sw, uint32_t sh,
                hnd->format == DRM_FORMAT_ARGB8888) {
         uint32_t stride = hnd->strides[0];
         for (uint32_t y = 0; y < dh; y++) {
-            uint32_t sy = (y * sh) / dh;
+            uint32_t sy = cy + (y * ch) / dh;
             uint8_t *dst = base + hnd->offsets[0] + y * stride;
             const uint8_t *srow = rgb + sy * sw * 3;
             for (uint32_t x = 0; x < dw; x++) {
-                uint32_t sx = (x * sw) / dw;
+                uint32_t sx = cx + (x * cw) / dw;
                 const uint8_t *p = srow + sx * 3;
                 dst[x * 4 + 0] = p[0];
                 dst[x * 4 + 1] = p[1];
@@ -745,12 +787,12 @@ static void write_rgb_to_gralloc(const uint8_t *rgb, uint32_t sw, uint32_t sh,
         uint8_t *uv_plane = base + (hnd->offsets[1] ? hnd->offsets[1] : (size_t)y_stride * hnd->height);
 
         for (uint32_t y = 0; y < dh; y++) {
-            uint32_t sy = (y * sh) / dh;
+            uint32_t sy = cy + (y * ch) / dh;
             uint8_t *ydst = y_plane + y * y_stride;
             uint8_t *uvdst = (y % 2 == 0) ? (uv_plane + (y / 2) * uv_stride) : nullptr;
             const uint8_t *srow = rgb + sy * sw * 3;
             for (uint32_t x = 0; x < dw; x++) {
-                uint32_t sx = (x * sw) / dw;
+                uint32_t sx = cx + (x * cw) / dw;
                 const uint8_t *p = srow + sx * 3;
                 int R = p[0], G = p[1], B = p[2];
                 int Y = ((66 * R + 129 * G + 25 * B + 128) >> 8) + 16;
@@ -777,6 +819,7 @@ struct PendingReq {
     std::vector<camera3_stream_buffer_t> out_bufs;
     int jpeg_quality = 90;
     int jpeg_orientation = 0;
+    int32_t crop[4] = { 0, 0, 0, 0 };
 };
 
 struct JikkaCamDevice {
@@ -974,7 +1017,8 @@ struct JikkaCamDevice {
     }
 
     void worker_loop() {
-        std::vector<uint8_t> raw8, rgb;
+        std::vector<uint16_t> raw10;
+        std::vector<uint8_t> rgb;
         int frame_cnt = 0;
         while (!stop_worker) {
             PendingReq req;
@@ -1005,7 +1049,7 @@ struct JikkaCamDevice {
                         float avg_luma = 50.0f;
                         debayer_raw10p_to_rgb((const uint8_t *)vbufs[b.index], raw_bpl,
                                               spec.sensor_w, spec.sensor_h, spec.bayer,
-                                              raw8, rgb, rgb_w, rgb_h, awb_r, awb_b, avg_luma);
+                                              raw10, rgb, rgb_w, rgb_h, awb_r, awb_b, avg_luma);
                         if (++frame_cnt == 1)
                             ALOGI("Camera %d (%s) first frame dequeued OK (luma=%.1f)", cam_id, spec.entity_name.c_str(), avg_luma);
                         if ((frame_cnt % 4) == 0) update_ae(avg_luma);
@@ -1028,8 +1072,8 @@ struct JikkaCamDevice {
                 sb.release_fence = -1;
                 if (got_frame) {
                     write_rgb_to_gralloc(rgb.data(), rgb_w, rgb_h,
-                                         raw8.data(), spec.sensor_w, spec.sensor_h,
-                                         sb, req.jpeg_quality, req.jpeg_orientation);
+                                         raw10.data(), spec.sensor_w, spec.sensor_h,
+                                         sb, req.jpeg_quality, req.jpeg_orientation, req.crop);
                     sb.status = CAMERA3_BUFFER_STATUS_OK;
                 } else {
                     sb.status = CAMERA3_BUFFER_STATUS_ERROR;
@@ -1152,6 +1196,9 @@ static int cam3_process_capture_request(const camera3_device_t *d, camera3_captu
         if (find_camera_metadata_ro_entry(req->settings, ANDROID_JPEG_ORIENTATION, &e) == 0 && e.count > 0) {
             pr.jpeg_orientation = e.data.i32[0];
             c->last_jpeg_orientation = pr.jpeg_orientation;
+        }
+        if (find_camera_metadata_ro_entry(req->settings, ANDROID_SCALER_CROP_REGION, &e) == 0 && e.count >= 4) {
+            for (int k = 0; k < 4; k++) pr.crop[k] = e.data.i32[k];
         }
     }
     for (uint32_t i = 0; i < req->num_output_buffers; i++)
