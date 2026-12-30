@@ -431,7 +431,16 @@ $BB chmod 0666 /sys/class/power_supply/battery/cool_down /sys/class/power_supply
 # Load patched SELinux policy in a single write() and switch to Enforcing
 /system/bin/chcon u:object_r:gpu_device:s0 /dev/dri/renderD128 2>/dev/null || true
 if [ -f /dev/jikka/hals/jikka_precompiled_sepolicy ]; then
-  $BB dd if=/dev/jikka/hals/jikka_precompiled_sepolicy of=/sys/fs/selinux/load bs=4M 2>/dev/null && \
+  $BB dd if=/dev/jikka/hals/jikka_precompiled_sepolicy of=/sys/fs/selinux/load bs=4M 2>/dev/null || true
+  for mp in /system/product/bin/magiskpolicy /debug_ramdisk/magiskpolicy /sbin/magiskpolicy; do
+    if [ -x "$mp" ]; then
+      "$mp" --live --magisk 2>/dev/null || true
+      for r in /data/adb/modules/*/sepolicy.rule; do
+        [ -f "$r" ] && "$mp" --live --apply "$r" 2>/dev/null || true
+      done
+      break
+    fi
+  done
   echo 1 > /sys/fs/selinux/enforce 2>/dev/null || true
 fi
 echo "jikka-audio-init: DONE" > /dev/kmsg
